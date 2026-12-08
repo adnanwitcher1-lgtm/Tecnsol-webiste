@@ -49,7 +49,7 @@
 
             <!-- Right Glass Form -->
             <div class="lg:col-span-7">
-                <form method="post" action="{% url 'core:contact' %}" enctype="multipart/form-data" class="glass-card p-8 sm:p-10 rounded-3xl space-y-6 border border-white/10 shadow-2xl">
+                <form method="post" action="{% url 'core:contact' %}" class="glass-card p-8 sm:p-10 rounded-3xl space-y-6 border border-white/10 shadow-2xl">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.path }}">
                     <h3 class="font-syne text-2xl font-bold text-white mb-2">Contact Us</h3>
@@ -81,39 +81,7 @@
 
                     {% include "core/partials/form_field.html" with field=contact_form.message %}
 
-                    <!-- Optional admission details (same fields as the printed admission form) -->
-                    <details class="group rounded-2xl border border-white/10 bg-white/5" {% if contact_form.errors %}open{% endif %}>
-                        <summary class="cursor-pointer select-none px-5 py-4 text-sm font-bold text-white flex items-center justify-between">
-                            <span><i class="fa-solid fa-id-card text-maroon-glow mr-2"></i>Admission Details <span class="text-xs font-normal text-gray-400">(optional &mdash; fill to speed up enrollment)</span></span>
-                            <i class="fa-solid fa-chevron-down text-xs text-gray-400 transition-transform group-open:rotate-180"></i>
-                        </summary>
-                        <div class="px-5 pb-6 pt-2 space-y-6">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                {% include "core/partials/form_field.html" with field=contact_form.father_name %}
-                                {% include "core/partials/form_field.html" with field=contact_form.cnic %}
-                                {% include "core/partials/form_field.html" with field=contact_form.date_of_birth %}
-                                {% include "core/partials/form_field.html" with field=contact_form.gender %}
-                                {% include "core/partials/form_field.html" with field=contact_form.city %}
-                                {% include "core/partials/form_field.html" with field=contact_form.highest_qualification %}
-                            </div>
-                            {% include "core/partials/form_field.html" with field=contact_form.home_address %}
-
-                            <p class="text-xs font-mono uppercase tracking-widest text-maroon-glow pt-2">Guardian / Emergency Contact</p>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                {% include "core/partials/form_field.html" with field=contact_form.guardian_name %}
-                                {% include "core/partials/form_field.html" with field=contact_form.guardian_relationship %}
-                                {% include "core/partials/form_field.html" with field=contact_form.guardian_phone %}
-                            </div>
-
-                            <p class="text-xs font-mono uppercase tracking-widest text-maroon-glow pt-2">Class Preferences</p>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                {% include "core/partials/form_field.html" with field=contact_form.batch_timing %}
-                                {% include "core/partials/form_field.html" with field=contact_form.class_mode %}
-                            </div>
-
-                            {% include "core/partials/form_field.html" with field=contact_form.photo %}
-                        </div>
-                    </details>
+                    
 
                     <button type="submit" class="w-full py-4 rounded-xl bg-gradient-to-r from-maroon via-maroon-light to-maroon-glow text-white font-syne font-bold text-sm tracking-wider uppercase hover:shadow-lg hover:shadow-maroon-glow/40 transition-all duration-300 hover-shake flex items-center justify-center gap-3">
                         <i class="fa-solid fa-paper-plane"></i>

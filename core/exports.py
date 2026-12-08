@@ -79,6 +79,7 @@ EXCEL_COLUMNS = [
     ('LEAD', 'Lead ID', 9, lambda l: l.pk, 'text'),
     ('LEAD', 'Submitted On', 19, lambda l: _naive(l.created_at), 'datetime'),
     ('LEAD', 'Status', 10, lambda l: 'Read' if l.is_read else 'New', 'status'),
+    ('LEAD', 'Lead Type', 13, lambda l: l.get_lead_type_display(), 'text'),
     ('PERSONAL INFORMATION', 'Student Full Name', 24, lambda l: l.name, 'text'),
     ('PERSONAL INFORMATION', "Father's Name", 24, lambda l: l.father_name, 'text'),
     ('PERSONAL INFORMATION', 'CNIC / B-Form No.', 21, lambda l: l.cnic, 'text'),
@@ -222,7 +223,7 @@ def build_excel(leads):
                 c.number_format = '@'            # keep leading zeros in phones / CNIC
 
     last_row = max(first_data + len(leads) - 1, head_row)
-    ws.freeze_panes = ws.cell(row=first_data, column=4)          # header + first 3 columns stay visible
+    ws.freeze_panes = ws.cell(row=first_data, column=5)          # header + first 3 columns stay visible
     ws.auto_filter.ref = f'A{head_row}:{last_col}{last_row}'
 
     # print setup

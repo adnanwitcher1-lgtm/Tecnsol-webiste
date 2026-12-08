@@ -42,10 +42,10 @@
 
             <!-- Action Button -->
             <div class="hidden sm:flex items-center gap-3">
-                <a href="{% url 'core:contact' %}" class="relative group overflow-hidden rounded-xl p-[1px] font-semibold text-xs uppercase tracking-wider">
+                <a href="{% url 'core:admission' %}" class="relative group overflow-hidden rounded-xl p-[1px] font-semibold text-xs uppercase tracking-wider">
                     <span class="absolute inset-0 bg-gradient-to-r from-maroon via-maroon-glow to-white animate-pulse"></span>
                     <span class="relative block px-5 py-2.5 rounded-[11px] bg-darkBg text-white transition-all group-hover:bg-transparent group-hover:text-white flex items-center gap-2">
-                        <span>Get Estimate</span>
+                        <span>Get Admission</span>
                         <i class="fa-solid fa-arrow-right-long text-maroon-glow group-hover:translate-x-1 group-hover:text-white transition-all"></i>
                     </span>
                 </a>
@@ -86,6 +86,9 @@
         </a> -->
         <a href="{% url 'core:contact' %}" class="mobile-link block px-4 py-3 rounded-xl text-base font-medium text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-3">
             <i class="fa-solid fa-paper-plane text-maroon-glow"></i> Contact
+        </a>
+        <a href="{% url 'core:admission' %}" class="mobile-link block px-4 py-3 rounded-xl text-base font-bold text-white bg-gradient-to-r from-maroon to-maroon-glow flex items-center justify-center gap-3">
+            <i class="fa-solid fa-graduation-cap"></i> Get Admission
         </a>
     </div>
 </header>

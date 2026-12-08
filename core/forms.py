@@ -7,20 +7,8 @@ INPUT_CLASSES = (
 )
 
 
-FILE_CLASSES = (
-    "w-full bg-darkBg/80 border border-white/10 rounded-xl px-4 py-2.5 text-sm "
-    "text-gray-300 file:mr-4 file:rounded-lg file:border-0 file:bg-maroon/60 "
-    "file:px-4 file:py-2 file:text-white file:text-xs"
-)
-MAX_PHOTO_MB = 3
-
-
 class ContactForm(forms.ModelForm):
-    """
-    Contact Us / Apply Now form. Name, email, phone and message are required;
-    the "Admission Details" block mirrors the printed TecNsol admission form
-    and is optional, so a visitor can enrol in one go or leave it for later.
-    """
+    """Contact Us form: name, email, phone, service and message."""
     service_needed = forms.ModelChoiceField(
         queryset=Service.objects.all(),
         required=False,
@@ -28,35 +16,15 @@ class ContactForm(forms.ModelForm):
         widget=forms.Select(attrs={'class': INPUT_CLASSES}),
     )
 
-    ADMISSION_FIELDS = [
-        'father_name', 'cnic', 'date_of_birth', 'gender', 'home_address', 'city',
-        'highest_qualification', 'guardian_name', 'guardian_relationship',
-        'guardian_phone', 'batch_timing', 'class_mode', 'photo',
-    ]
-
     class Meta:
         model = ContactMessage
-        fields = ['name', 'email', 'phone', 'service_needed', 'message',
-                  'father_name', 'cnic', 'date_of_birth', 'gender', 'home_address',
-                  'city', 'highest_qualification', 'guardian_name',
-                  'guardian_relationship', 'guardian_phone', 'batch_timing',
-                  'class_mode', 'photo']
+        fields = ['name', 'email', 'phone', 'service_needed', 'message']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'John Doe'}),
             'email': forms.EmailInput(attrs={'placeholder': 'john@company.com'}),
             'phone': forms.TextInput(attrs={'placeholder': '03xx-xxxxxxx'}),
             'message': forms.Textarea(attrs={
                 'rows': 4, 'placeholder': 'Tell us about your project goals and timeline...'}),
-            'father_name': forms.TextInput(attrs={'placeholder': "Father's full name"}),
-            'cnic': forms.TextInput(attrs={'placeholder': '00000-0000000-0'}),
-            'date_of_birth': forms.DateInput(attrs={'type': 'date'}),
-            'home_address': forms.TextInput(attrs={'placeholder': 'House, street, area'}),
-            'city': forms.TextInput(attrs={'placeholder': 'Faisalabad'}),
-            'highest_qualification': forms.TextInput(attrs={'placeholder': 'e.g. Intermediate, BS CS'}),
-            'guardian_name': forms.TextInput(),
-            'guardian_relationship': forms.TextInput(attrs={'placeholder': 'e.g. Father, Brother'}),
-            'guardian_phone': forms.TextInput(attrs={'placeholder': '03xx-xxxxxxx'}),
-            'photo': forms.ClearableFileInput(attrs={'accept': 'image/*'}),
         }
         labels = {
             'name': 'Your Name',
@@ -64,25 +32,81 @@ class ContactForm(forms.ModelForm):
             'phone': 'Contact Number',
             'service_needed': 'Service / Course Needed',
             'message': 'Your Message',
-            'photo': 'Student Photo',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['phone'].required = True
-        for name in ('gender', 'batch_timing', 'class_mode'):
-            self.fields[name].choices = [('', 'Select...')] + list(self.fields[name].choices)[1:]
+        self.fields['email'].required = True
+        self.fields['message'].required = True
+        for field in self.fields.values():
+            field.widget.attrs.setdefault('class', INPUT_CLASSES)
+
+
+class AdmissionForm(forms.ModelForm):
+    """The "Get Admission" form: short, mobile friendly, saved as an admission lead."""
+    course_choice = forms.ChoiceField(
+        label="Course", choices=[('', 'Select your course')] + list(ContactMessage.COURSE_CHOICES))
+    gender = forms.ChoiceField(
+        choices=ContactMessage.GENDER_CHOICES, widget=forms.RadioSelect(attrs={'class': 'peer sr-only'}))
+    class_mode = forms.ChoiceField(
+        label="Mode of Class", choices=ContactMessage.MODE_CHOICES,
+        widget=forms.RadioSelect(attrs={'class': 'peer sr-only'}))
+    # honeypot: real visitors never see or fill this; bots usually do
+    website = forms.CharField(required=False, widget=forms.TextInput(attrs={'tabindex': '-1', 'autocomplete': 'off'}))
+
+    class Meta:
+        model = ContactMessage
+        fields = ['name', 'father_name', 'phone', 'city', 'course_choice', 'course_other',
+                  'gender', 'guardian_phone', 'class_mode']
+        labels = {
+            'name': 'Full Name',
+            'father_name': "Father's Name",
+            'phone': 'WhatsApp Number',
+            'city': 'City',
+            'course_other': 'Course name',
+            'guardian_phone': 'Guardian Contact Number (optional)',
+        }
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'Your full name'}),
+            'father_name': forms.TextInput(attrs={'placeholder': "Father's full name"}),
+            'phone': forms.TextInput(attrs={'placeholder': '03xx-xxxxxxx', 'inputmode': 'tel'}),
+            'city': forms.TextInput(attrs={'placeholder': 'e.g. Faisalabad'}),
+            'course_other': forms.TextInput(attrs={'placeholder': 'Write the course you want'}),
+            'guardian_phone': forms.TextInput(attrs={'placeholder': '03xx-xxxxxxx', 'inputmode': 'tel'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('name', 'father_name', 'phone', 'city'):
+            self.fields[name].required = True
+        self.fields['guardian_phone'].required = False
+        self.fields['course_other'].required = False
         for name, field in self.fields.items():
-            if isinstance(field.widget, forms.ClearableFileInput):
-                field.widget.attrs['class'] = FILE_CLASSES
-            else:
+            if not isinstance(field.widget, (forms.RadioSelect, forms.HiddenInput)) and name != 'website':
                 field.widget.attrs.setdefault('class', INPUT_CLASSES)
 
-    def clean_photo(self):
-        photo = self.cleaned_data.get('photo')
-        if photo and hasattr(photo, 'size') and photo.size > MAX_PHOTO_MB * 1024 * 1024:
-            raise forms.ValidationError(f"Photo must be smaller than {MAX_PHOTO_MB} MB.")
-        return photo
+    @staticmethod
+    def _check_phone(value, label):
+        digits = ''.join(ch for ch in value if ch.isdigit())
+        if len(digits) < 10 or len(digits) > 15:
+            raise forms.ValidationError(f"Please enter a valid {label} (at least 10 digits).")
+        return value.strip()
+
+    def clean_phone(self):
+        return self._check_phone(self.cleaned_data['phone'], 'WhatsApp number')
+
+    def clean_guardian_phone(self):
+        value = (self.cleaned_data.get('guardian_phone') or '').strip()
+        return self._check_phone(value, 'guardian number') if value else ''
+
+    def clean(self):
+        data = super().clean()
+        if data.get('course_choice') == 'other' and not (data.get('course_other') or '').strip():
+            self.add_error('course_other', "Please write the course name.")
+        if data.get('course_choice') != 'other':
+            data['course_other'] = ''
+        return data
 
 
 class DownloadLeadForm(forms.ModelForm):

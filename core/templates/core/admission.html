@@ -1,0 +1,124 @@
+{% extends "core/base.html" %}
+{% block title %}{{ site.admission_title|default:"Get Admission" }} | TecNsol{% endblock %}
+
+{% block content %}
+<section class="relative min-h-[calc(100vh-5rem)] flex items-center overflow-hidden py-12 sm:py-16">
+
+    <!-- Background picture (uploaded from Admin > Site settings > Admission Page) -->
+    {% if site.admission_bg_image %}
+    <div class="absolute inset-0 bg-cover bg-center" style="background-image:url('{{ site.admission_bg_image.url }}')"></div>
+    {% endif %}
+    <div class="absolute inset-0 bg-gradient-to-br from-darkBg/95 via-darkBg/80 to-maroon-dark/75"></div>
+    <div class="absolute -top-24 -left-24 w-96 h-96 bg-maroon/30 rounded-full blur-[120px] pointer-events-none"></div>
+    <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-maroon-glow/20 rounded-full blur-[130px] pointer-events-none"></div>
+
+    <div class="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+
+        <!-- Left: headline -->
+        <div class="lg:col-span-5 text-center lg:text-left">
+            <span class="inline-flex items-center gap-2 text-maroon-glow font-mono text-xs uppercase tracking-widest font-semibold bg-white/5 border border-white/10 rounded-full px-4 py-1.5">
+                <i class="fa-solid fa-graduation-cap"></i> Admissions Open
+            </span>
+            <h1 class="font-syne text-4xl sm:text-5xl lg:text-6xl font-black text-white mt-5 leading-tight">
+                {{ site.admission_title|default:"Get Admission" }}
+            </h1>
+            <p class="mt-4 text-gray-200 text-sm sm:text-base max-w-md mx-auto lg:mx-0">
+                {{ site.admission_subtitle }}
+            </p>
+            <div class="w-20 h-1 bg-gradient-to-r from-maroon to-maroon-glow mt-6 rounded-full mx-auto lg:mx-0"></div>
+
+            <ul class="mt-8 space-y-3 text-sm text-gray-200 inline-block text-left">
+                <li class="flex items-center gap-3"><i class="fa-solid fa-circle-check text-maroon-glow"></i> Takes less than a minute</li>
+                <li class="flex items-center gap-3"><i class="fa-brands fa-whatsapp text-maroon-glow text-base"></i> We reply on WhatsApp</li>
+                <li class="flex items-center gap-3"><i class="fa-solid fa-laptop-code text-maroon-glow"></i> On-site and online classes</li>
+            </ul>
+        </div>
+
+        <!-- Right: form -->
+        <div class="lg:col-span-7">
+            <form method="post" action="{% url 'core:admission' %}" novalidate
+                  class="rounded-3xl border border-white/15 bg-darkBg/70 backdrop-blur-xl shadow-2xl shadow-black/50 p-6 sm:p-10 space-y-6">
+                {% csrf_token %}
+                <div>
+                    <h2 class="font-syne text-2xl font-bold text-white">Admission Form</h2>
+                    <p class="text-xs text-gray-400 mt-1">Fields marked <span class="text-maroon-glow">*</span> are required.</p>
+                </div>
+
+                {% if form.errors %}
+                <div class="bg-red-500/10 border border-red-400/40 rounded-xl px-4 py-3 text-xs text-red-300">
+                    Please fix the highlighted fields and submit again.
+                </div>
+                {% endif %}
+
+                <!-- honeypot (hidden from people) -->
+                <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">{{ form.website }}</div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    {% include "core/partials/form_field.html" with field=form.name %}
+                    {% include "core/partials/form_field.html" with field=form.father_name %}
+                    {% include "core/partials/form_field.html" with field=form.phone %}
+                    {% include "core/partials/form_field.html" with field=form.city %}
+                </div>
+
+                <div id="courseWrap" class="space-y-4">
+                    {% include "core/partials/form_field.html" with field=form.course_choice %}
+                    <div id="otherWrap" class="{% if form.course_choice.value != 'other' %}hidden{% endif %}">
+                        {% include "core/partials/form_field.html" with field=form.course_other %}
+                    </div>
+                </div>
+
+                <!-- Gender -->
+                <div>
+                    <label class="block text-xs font-mono text-gray-300 uppercase mb-2">Gender <span class="text-maroon-glow">*</span></label>
+                    <div class="grid grid-cols-3 gap-3">
+                        {% for radio in form.gender %}
+                        <label class="cursor-pointer">
+                            {{ radio.tag }}
+                            <span class="block text-center text-sm font-semibold py-2.5 rounded-xl border border-white/10 bg-white/5 text-gray-300 transition-all hover:border-maroon-glow/60 peer-checked:bg-gradient-to-r peer-checked:from-maroon peer-checked:to-maroon-glow peer-checked:text-white peer-checked:border-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-maroon-glow">
+                                {{ radio.choice_label }}
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% for e in form.gender.errors %}<p class="text-xs text-red-400 mt-1">{{ e }}</p>{% endfor %}
+                </div>
+
+                {% include "core/partials/form_field.html" with field=form.guardian_phone %}
+
+                <!-- Mode of class -->
+                <div>
+                    <label class="block text-xs font-mono text-gray-300 uppercase mb-2">Mode of Class <span class="text-maroon-glow">*</span></label>
+                    <div class="grid grid-cols-2 gap-3">
+                        {% for radio in form.class_mode %}
+                        <label class="cursor-pointer">
+                            {{ radio.tag }}
+                            <span class="flex items-center justify-center gap-2 text-sm font-semibold py-3 rounded-xl border border-white/10 bg-white/5 text-gray-300 transition-all hover:border-maroon-glow/60 peer-checked:bg-gradient-to-r peer-checked:from-maroon peer-checked:to-maroon-glow peer-checked:text-white peer-checked:border-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-maroon-glow">
+                                <i class="fa-solid {% if radio.data.value == 'online' %}fa-globe{% else %}fa-building-columns{% endif %}"></i>
+                                {{ radio.choice_label }}
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% for e in form.class_mode.errors %}<p class="text-xs text-red-400 mt-1">{{ e }}</p>{% endfor %}
+                </div>
+
+                <button type="submit" class="w-full py-4 rounded-xl bg-gradient-to-r from-maroon via-maroon-light to-maroon-glow text-white font-syne font-bold text-sm tracking-wider uppercase hover:shadow-lg hover:shadow-maroon-glow/40 transition-all duration-300 flex items-center justify-center gap-3">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>Submit Admission Request</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        var select = document.getElementById('id_course_choice');
+        var wrap = document.getElementById('otherWrap');
+        if (!select || !wrap) return;
+        function toggle() { wrap.classList.toggle('hidden', select.value !== 'other'); }
+        select.addEventListener('change', toggle);
+        toggle();
+    })();
+</script>
+{% endblock %}

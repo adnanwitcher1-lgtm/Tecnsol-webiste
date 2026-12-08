@@ -5,7 +5,7 @@ from django.http import FileResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.template.loader import render_to_string
 
-from .forms import ContactForm, DownloadLeadForm
+from .forms import AdmissionForm, ContactForm, DownloadLeadForm
 from .models import (
     Service, Project, TechStackItem, Collaboration, Partner, Testimonial,
     AboutSection, Expertise, TeamMember, SiteSettings,
@@ -197,7 +197,7 @@ def contact_page(request):
     """
     applied_service = None
     if request.method == 'POST':
-        form = ContactForm(request.POST, request.FILES)
+        form = ContactForm(request.POST)
         if form.is_valid():
             inquiry = form.save()
             _notify_admin_of_inquiry(inquiry)
@@ -222,3 +222,52 @@ def contact_page(request):
         'applied_service': applied_service,
     }
     return render(request, 'core/contact.html', context)
+
+
+def _notify_admin_of_admission(lead):
+    """Email the admin a short summary of a new admission request (never blocks the visitor)."""
+    try:
+        recipient = getattr(settings, 'NOTIFY_EMAIL', '') or SiteSettings.load().contact_email
+        if not recipient:
+            return
+        body = (
+            "New ADMISSION request on the Tecnsol website.\n\n"
+            f"Full name:      {lead.name}\n"
+            f"Father's name:  {lead.father_name}\n"
+            f"WhatsApp:       {lead.phone}\n"
+            f"City:           {lead.city}\n"
+            f"Course:         {lead.course_label()}\n"
+            f"Gender:         {lead.get_gender_display()}\n"
+            f"Guardian no.:   {lead.guardian_phone or '-'}\n"
+            f"Mode of class:  {lead.get_class_mode_display()}\n\n"
+            "View / download (PDF, Excel): admin panel > Leads / Contact Messages."
+        )
+        send_mail(
+            subject=f"New Admission Request - {lead.name} ({lead.course_label()})",
+            message=body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+            recipient_list=[recipient],
+            fail_silently=True,
+        )
+    except Exception:
+        pass
+
+
+def admission_page(request):
+    """Get Admission: short form, saved as a lead of type 'admission'."""
+    if request.method == 'POST':
+        form = AdmissionForm(request.POST)
+        if form.is_valid():
+            if form.cleaned_data.get('website'):          # honeypot filled -> bot; pretend success
+                return redirect('core:admission')
+            lead = form.save(commit=False)
+            lead.lead_type = 'admission'
+            lead.save()
+            _notify_admin_of_admission(lead)
+            messages.success(
+                request,
+                "Admission request received! Our team will contact you on WhatsApp shortly.")
+            return redirect('core:admission')
+    else:
+        form = AdmissionForm(initial={'course_choice': request.GET.get('course', '')})
+    return render(request, 'core/admission.html', {'active_nav': 'admission', 'form': form})

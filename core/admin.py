@@ -36,6 +36,10 @@ class SiteSettingsAdmin(admin.ModelAdmin):
             'fields': ('contact_email', 'contact_phone', 'contact_location',
                        'contact_intro', 'map_embed_url')
         }),
+        ("Admission Page (Get Admission button)", {
+            'fields': ('admission_bg_image', 'admission_title', 'admission_subtitle'),
+            'description': 'Upload a picture here and it appears behind the Get Admission form.',
+        }),
         ("Social Links", {
             'fields': ('github_url', 'linkedin_url', 'twitter_url', 'discord_url',
                        'facebook_url', 'instagram_url', 'youtube_url')
@@ -169,10 +173,10 @@ class TestimonialAdmin(admin.ModelAdmin):
 @admin.register(ContactMessage)
 class ContactMessageAdmin(admin.ModelAdmin):
     """Leads: every Contact Us / Apply Now submission + full admission form data."""
-    list_display = ('name', 'phone', 'email', 'course_col', 'batch_timing', 'class_mode',
+    list_display = ('name', 'lead_type', 'phone', 'course_col', 'batch_timing', 'class_mode',
                     'city', 'is_read', 'created_at')
     list_editable = ('is_read',)
-    list_filter = ('is_read', 'service_needed', 'course_choice', 'batch_timing',
+    list_filter = ('lead_type', 'is_read', 'service_needed', 'course_choice', 'batch_timing',
                    'class_mode', 'gender', 'created_at')
     search_fields = ('name', 'email', 'phone', 'cnic', 'father_name', 'city',
                      'guardian_name', 'guardian_phone', 'message', 'service_needed__title')
@@ -185,7 +189,7 @@ class ContactMessageAdmin(admin.ModelAdmin):
 
     fieldsets = (
         ("Inquiry (Contact Us form)", {
-            'fields': ('name', 'email', 'phone', 'service_needed', 'message', 'is_read', 'created_at')
+            'fields': ('lead_type', 'name', 'email', 'phone', 'service_needed', 'message', 'is_read', 'created_at')
         }),
         ("1. Personal Information", {
             'fields': ('photo', 'photo_preview', 'father_name', 'cnic', 'date_of_birth', 'gender',

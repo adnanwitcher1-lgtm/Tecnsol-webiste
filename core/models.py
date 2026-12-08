@@ -45,6 +45,14 @@ class SiteSettings(models.Model):
                     "location on the Contact page. Leave blank to auto-generate "
                     "a map from the Location field above."))
 
+    # --- Admission page (the "Get Admission" button) ---
+    admission_bg_image = models.ImageField(
+        "Admission page background picture", upload_to='admission/', blank=True, null=True,
+        help_text="Shown behind the Get Admission form. Use a wide, good-quality photo (about 1920x1080).")
+    admission_title = models.CharField(max_length=120, default="Get Admission")
+    admission_subtitle = models.CharField(
+        max_length=255, default="Fill in your details and our team will contact you on WhatsApp shortly.")
+
     class Meta:
         verbose_name = "Site Settings"
         verbose_name_plural = "Site Settings"
@@ -315,16 +323,19 @@ class ContactMessage(models.Model):
 
     # --- original contact form fields ---
     name = models.CharField(max_length=120)
-    email = models.EmailField()
+    email = models.EmailField(blank=True)
     service_needed = models.ForeignKey(
         Service, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='applications',
         help_text=("Which service/course this inquiry is about. Auto-filled when "
                     "someone clicks \"Apply Now\" on a service's detail page."))
     budget = models.CharField(max_length=30, choices=BUDGET_CHOICES, blank=True)
-    message = models.TextField()
+    message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
+    lead_type = models.CharField(
+        max_length=10, choices=[('inquiry', 'Contact inquiry'), ('admission', 'Admission form')],
+        default='inquiry', help_text="Where this lead came from: Contact Us form or Get Admission form.")
 
     # --- admission form: 1. Personal Information ---
     father_name = models.CharField("Father's Name", max_length=120, blank=True)

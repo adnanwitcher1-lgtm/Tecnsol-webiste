@@ -14,6 +14,7 @@ class StaticViewSitemap(Sitemap):
         'core:services': 0.9,
         'core:projects': 0.8,
         'core:contact': 0.8,
+        'core:admission': 0.9,
         'core:about': 0.7,
         'core:tech_stack': 0.6,
         'core:testimonials': 0.6,

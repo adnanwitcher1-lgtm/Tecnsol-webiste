@@ -14,4 +14,5 @@ urlpatterns = [
     path('tech-stack/', views.tech_stack_page, name='tech_stack'),
     path('testimonials/', views.testimonials_page, name='testimonials'),
     path('contact/', views.contact_page, name='contact'),
+    path('admission/', views.admission_page, name='admission'),
 ]
