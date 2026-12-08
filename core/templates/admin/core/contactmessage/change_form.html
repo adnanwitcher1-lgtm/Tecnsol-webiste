@@ -1,0 +1,11 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {% if original.pk %}
+  <li>
+    <a href="{% url 'admin:core_contactmessage_pdf' original.pk %}" class="addlink" style="background:#b3261e;">
+      &#11015; Download Admission Form (PDF)
+    </a>
+  </li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

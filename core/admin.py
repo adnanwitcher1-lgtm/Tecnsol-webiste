@@ -1,5 +1,14 @@
 from django.contrib import admin
+from datetime import datetime, timedelta
+
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.urls import path
+from django.utils import timezone
 from django.utils.html import format_html
+
+from .exports import build_excel, build_pdf
 
 from .models import (
     SiteSettings, Service, Project, TechStackItem,
@@ -159,15 +168,158 @@ class TestimonialAdmin(admin.ModelAdmin):
 
 @admin.register(ContactMessage)
 class ContactMessageAdmin(admin.ModelAdmin):
-    list_display = ('name', 'email', 'service_needed', 'budget', 'is_read', 'created_at')
+    """Leads: every Contact Us / Apply Now submission + full admission form data."""
+    list_display = ('name', 'phone', 'email', 'course_col', 'batch_timing', 'class_mode',
+                    'city', 'is_read', 'created_at')
     list_editable = ('is_read',)
-    list_filter = ('service_needed', 'budget', 'is_read')
-    search_fields = ('name', 'email', 'message', 'service_needed__title')
-    readonly_fields = ('name', 'email', 'service_needed', 'budget', 'message', 'created_at')
+    list_filter = ('is_read', 'service_needed', 'course_choice', 'batch_timing',
+                   'class_mode', 'gender', 'created_at')
+    search_fields = ('name', 'email', 'phone', 'cnic', 'father_name', 'city',
+                     'guardian_name', 'guardian_phone', 'message', 'service_needed__title')
+    date_hierarchy = 'created_at'
     ordering = ('-created_at',)
+    readonly_fields = ('created_at', 'photo_preview')
+    actions = ['export_selected_excel', 'export_selected_pdf', 'mark_as_read']
+    change_list_template = 'admin/core/contactmessage/change_list.html'
+    change_form_template = 'admin/core/contactmessage/change_form.html'
 
-    def has_add_permission(self, request):
-        return False
+    fieldsets = (
+        ("Inquiry (Contact Us form)", {
+            'fields': ('name', 'email', 'phone', 'service_needed', 'message', 'is_read', 'created_at')
+        }),
+        ("1. Personal Information", {
+            'fields': ('photo', 'photo_preview', 'father_name', 'cnic', 'date_of_birth', 'gender',
+                       'home_address', 'city', 'highest_qualification')
+        }),
+        ("2. Guardian / Emergency Contact", {
+            'fields': ('guardian_name', 'guardian_relationship', 'guardian_phone')
+        }),
+        ("3. Course Enrollment Details", {
+            'fields': ('course_choice', 'course_other', 'batch_timing', 'class_mode', 'budget')
+        }),
+    )
+
+    # ---- columns ----
+    @admin.display(description="Course")
+    def course_col(self, obj):
+        return obj.course_label() or "\u2014"
+
+    @admin.display(description="Photo preview")
+    def photo_preview(self, obj):
+        if obj and obj.photo:
+            return format_html('<img src="{}" style="height:120px;border-radius:8px;" />', obj.photo.url)
+        return "\u2014"
+
+    # ---- downloads ----
+    def get_urls(self):
+        info = self.opts.app_label, self.opts.model_name
+        custom = [
+            path('export-excel/', self.admin_site.admin_view(self.export_excel_view),
+                 name='%s_%s_export_excel' % info),
+            path('export-pdf/', self.admin_site.admin_view(self.export_pdf_view),
+                 name='%s_%s_export_pdf' % info),
+            path('<path:object_id>/pdf/', self.admin_site.admin_view(self.single_pdf_view),
+                 name='%s_%s_pdf' % info),
+        ]
+        return custom + super().get_urls()
+
+    def _filtered_leads(self, request):
+        """
+        Leads matching the current list filters/search, then narrowed by an
+        optional date range: ?range=today|yesterday|week|month or
+        ?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD (either may be blank).
+        Sets self._range_label for use in file names.
+        """
+        params = request.GET.copy()
+        rng = params.pop('range', [''])[0]
+        date_from = params.pop('date_from', [''])[0]
+        date_to = params.pop('date_to', [''])[0]
+        request.GET = params           # keep Django's own filters from tripping on our params
+        try:
+            qs = self.get_changelist_instance(request).queryset
+        except Exception:
+            qs = self.get_queryset(request)
+
+        today = timezone.localdate()
+        if rng == 'today':
+            start = end = today
+        elif rng == 'yesterday':
+            start = end = today - timedelta(days=1)
+        elif rng == 'week':
+            start, end = today - timedelta(days=6), today
+        elif rng == 'month':
+            start, end = today.replace(day=1), today
+        else:
+            start, end = self._parse_date(date_from), self._parse_date(date_to)
+        if start:
+            qs = qs.filter(created_at__date__gte=start)
+        if end:
+            qs = qs.filter(created_at__date__lte=end)
+
+        if start and end and start == end:
+            self._range_label = start.isoformat()
+        elif start or end:
+            self._range_label = f"{start.isoformat() if start else 'start'}_to_{end.isoformat() if end else 'now'}"
+        else:
+            self._range_label = ''
+        return qs.select_related('service_needed')
+
+    @staticmethod
+    def _parse_date(value):
+        try:
+            return datetime.strptime(value, '%Y-%m-%d').date() if value else None
+        except ValueError:
+            return None
+
+    def _stamp(self):
+        label = getattr(self, '_range_label', '')
+        return label or timezone.localtime().strftime('%Y%m%d-%H%M')
+
+    def _excel_response(self, leads):
+        resp = HttpResponse(
+            build_excel(leads),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = f'attachment; filename="tecnsol-leads-{self._stamp()}.xlsx"'
+        return resp
+
+    def _pdf_response(self, data, name):
+        resp = HttpResponse(data, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{name}"'
+        return resp
+
+    def export_excel_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        return self._excel_response(self._filtered_leads(request))
+
+    def export_pdf_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        leads = self._filtered_leads(request)
+        return self._pdf_response(build_pdf(leads), f'tecnsol-leads-{self._stamp()}.pdf')
+
+    def single_pdf_view(self, request, object_id):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        lead = get_object_or_404(ContactMessage.objects.select_related('service_needed'), pk=object_id)
+        safe = ''.join(ch if ch.isalnum() else '-' for ch in lead.name).strip('-') or 'lead'
+        return self._pdf_response(build_pdf([lead], summary=False, message_pages=True),
+                                  f'admission-form-{lead.pk}-{safe}.pdf')
+
+    # ---- bulk actions (tick rows -> Action dropdown) ----
+    @admin.action(description="Download selected leads as Excel (.xlsx)")
+    def export_selected_excel(self, request, queryset):
+        return self._excel_response(queryset.select_related('service_needed'))
+
+    @admin.action(description="Download selected leads as PDF (admission forms)")
+    def export_selected_pdf(self, request, queryset):
+        return self._pdf_response(build_pdf(queryset.select_related('service_needed')),
+                                  f'tecnsol-leads-{self._stamp()}.pdf')
+
+    @admin.action(description="Mark selected as read")
+    def mark_as_read(self, request, queryset):
+        updated = queryset.update(is_read=True)
+        self.message_user(request, f"{updated} lead(s) marked as read.")
 
 
 @admin.register(DownloadLead)

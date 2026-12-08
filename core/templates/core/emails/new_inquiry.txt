@@ -1,13 +1,24 @@
-New inquiry received on the Tecnsol website.
+New lead received on the Tecnsol website.
 
-Name:          {{ inquiry.name }}
-Email:         {{ inquiry.email }}
+Name:           {{ inquiry.name }}
+Email:          {{ inquiry.email }}
+Phone:          {{ inquiry.phone }}
 Service/Course: {{ service_name }}
-Budget:        {{ inquiry.get_budget_display }}
-
+{% if inquiry.father_name or inquiry.cnic or inquiry.city or inquiry.guardian_name %}
+-- Admission details --
+Father's Name:  {{ inquiry.father_name }}
+CNIC/B-Form:    {{ inquiry.cnic }}
+Date of Birth:  {{ inquiry.date_of_birth|default:"" }}
+Gender:         {{ inquiry.get_gender_display }}
+City:           {{ inquiry.city }}
+Qualification:  {{ inquiry.highest_qualification }}
+Guardian:       {{ inquiry.guardian_name }} ({{ inquiry.guardian_relationship }}) {{ inquiry.guardian_phone }}
+Batch:          {{ inquiry.get_batch_timing_display }}
+Class mode:     {{ inquiry.get_class_mode_display }}
+{% endif %}
 Message:
 {{ inquiry.message }}
 
 Submitted: {{ inquiry.created_at }}
 ---
-View / manage this inquiry from the Django admin panel under Core > Contact Messages.
+View, edit and download (PDF / Excel) from the admin panel: Core > Leads / Contact Messages.

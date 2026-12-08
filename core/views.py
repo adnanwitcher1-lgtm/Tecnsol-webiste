@@ -197,7 +197,7 @@ def contact_page(request):
     """
     applied_service = None
     if request.method == 'POST':
-        form = ContactForm(request.POST)
+        form = ContactForm(request.POST, request.FILES)
         if form.is_valid():
             inquiry = form.save()
             _notify_admin_of_inquiry(inquiry)

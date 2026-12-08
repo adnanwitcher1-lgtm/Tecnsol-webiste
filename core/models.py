@@ -289,12 +289,31 @@ class Testimonial(models.Model):
 
 
 class ContactMessage(models.Model):
+    """
+    A website lead. Starts life as a Contact Us / Apply Now submission and
+    carries every field of the printed TecNsol Student Admission Form, so the
+    admin can complete it later and download it as PDF / Excel.
+    """
     BUDGET_CHOICES = [
         ('2500-5000', '$2,500 - $5,000'),
         ('5000-10000', '$5,000 - $10,000'),
         ('10000+', '$10,000+'),
     ]
+    GENDER_CHOICES = [('male', 'Male'), ('female', 'Female'), ('other', 'Other')]
+    COURSE_CHOICES = [
+        ('video_editing', 'Video Editing'),
+        ('freelancing', 'Freelancing'),
+        ('social_media_marketing', 'Social Media Marketing'),
+        ('digital_marketing', 'Digital Marketing'),
+        ('shopify', 'Shopify'),
+        ('python', 'Python'),
+        ('dmm_bundle', 'Digital Media Marketing (Complete Bundle)'),
+        ('other', 'Other'),
+    ]
+    BATCH_CHOICES = [('morning', 'Morning'), ('afternoon', 'Afternoon'), ('evening', 'Evening')]
+    MODE_CHOICES = [('onsite', 'On-site'), ('online', 'Online')]
 
+    # --- original contact form fields ---
     name = models.CharField(max_length=120)
     email = models.EmailField()
     service_needed = models.ForeignKey(
@@ -302,17 +321,70 @@ class ContactMessage(models.Model):
         related_name='applications',
         help_text=("Which service/course this inquiry is about. Auto-filled when "
                     "someone clicks \"Apply Now\" on a service's detail page."))
-    budget = models.CharField(max_length=30, choices=BUDGET_CHOICES)
+    budget = models.CharField(max_length=30, choices=BUDGET_CHOICES, blank=True)
     message = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
 
+    # --- admission form: 1. Personal Information ---
+    father_name = models.CharField("Father's Name", max_length=120, blank=True)
+    cnic = models.CharField("CNIC / B-Form Number", max_length=25, blank=True)
+    date_of_birth = models.DateField("Date of Birth", null=True, blank=True)
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, blank=True)
+    phone = models.CharField("Contact Number", max_length=30, blank=True)
+    home_address = models.CharField(max_length=255, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    highest_qualification = models.CharField(max_length=120, blank=True)
+    photo = models.ImageField(
+        upload_to='admission_photos/', blank=True, null=True,
+        help_text="Student photo \u2014 printed in the 'Affix Photograph' box of the PDF.")
+
+    # --- 2. Guardian / Emergency Contact ---
+    guardian_name = models.CharField(max_length=120, blank=True)
+    guardian_relationship = models.CharField("Relationship with Student", max_length=60, blank=True)
+    guardian_phone = models.CharField("Guardian Contact Number", max_length=30, blank=True)
+
+    # --- 3. Course Enrollment Details ---
+    course_choice = models.CharField(
+        "Course Enrolling For", max_length=30, choices=COURSE_CHOICES, blank=True,
+        help_text="Leave blank to auto-pick from the service the visitor applied for.")
+    course_other = models.CharField("Other course name", max_length=120, blank=True)
+    batch_timing = models.CharField(max_length=10, choices=BATCH_CHOICES, blank=True)
+    class_mode = models.CharField("Mode of Class", max_length=10, choices=MODE_CHOICES, blank=True)
+
     class Meta:
         ordering = ['-created_at']
         verbose_name = "Contact Message"
+        verbose_name_plural = "Leads / Contact Messages"
 
     def __str__(self):
         return f"{self.name} <{self.email}>"
+
+    # Keywords used to map a website Service title onto the form's course list.
+    _COURSE_KEYWORDS = [
+        ('video', 'video_editing'), ('freelanc', 'freelancing'),
+        ('social media', 'social_media_marketing'),
+        ('digital media', 'dmm_bundle'), ('bundle', 'dmm_bundle'),
+        ('digital marketing', 'digital_marketing'),
+        ('shopify', 'shopify'), ('python', 'python'),
+    ]
+
+    def resolved_course(self):
+        """(course_key, other_text) \u2014 the admin's choice, else guessed from the service."""
+        if self.course_choice:
+            return self.course_choice, self.course_other
+        title = self.service_needed.title if self.service_needed else ''
+        low = title.lower()
+        for keyword, key in self._COURSE_KEYWORDS:
+            if keyword in low:
+                return key, ''
+        return ('other', title) if title else ('', '')
+
+    def course_label(self):
+        key, other = self.resolved_course()
+        if key == 'other':
+            return other or 'Other'
+        return dict(self.COURSE_CHOICES).get(key, '')
 
 
 class DownloadLead(models.Model):
