@@ -7,11 +7,15 @@ Lead exports for the admin panel.
                          admission_form_template.pdf) with the data filled in
                          and the photo placed in the "Affix Photograph" box.
 """
+import logging
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from django.utils import timezone
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from pypdf import PdfReader, PdfWriter
@@ -25,6 +29,8 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 TEMPLATE_PDF = Path(__file__).resolve().parent / 'static' / 'core' / 'pdf' / 'admission_form_template.pdf'
 PAGE_H = 841.8898  # template height (A4), used to flip top-based coords
+
+log = logging.getLogger(__name__)
 
 BROWN = '#4A2F17'
 GOLD = '#C9993A'
@@ -58,63 +64,177 @@ def _choice(lead, field):
 # --------------------------------------------------------------------------
 # Excel
 # --------------------------------------------------------------------------
+def _xl_text(value):
+    """Strip control characters Excel refuses; keep everything else as typed."""
+    return ILLEGAL_CHARACTERS_RE.sub('', value) if isinstance(value, str) else value
+
+
+def _naive(dt):
+    dt = _local(dt)
+    return dt.replace(tzinfo=None) if dt else None
+
+
+# (group, header, width, getter, kind)   kind: text | datetime | date | status | wrap
 EXCEL_COLUMNS = [
-    ('Lead ID', 8, lambda l: l.pk),
-    ('Submitted On', 17, lambda l: _fmt_dt(l.created_at)),
-    ('Student Full Name', 24, lambda l: l.name),
-    ("Father's Name", 24, lambda l: l.father_name),
-    ('CNIC / B-Form Number', 21, lambda l: l.cnic),
-    ('Date of Birth', 14, lambda l: _fmt_date(l.date_of_birth)),
-    ('Gender', 10, lambda l: _choice(l, 'gender')),
-    ('Contact Number', 17, lambda l: l.phone),
-    ('Email Address', 30, lambda l: l.email),
-    ('Home Address', 34, lambda l: l.home_address),
-    ('City', 15, lambda l: l.city),
-    ('Highest Qualification', 22, lambda l: l.highest_qualification),
-    ('Guardian Name', 22, lambda l: l.guardian_name),
-    ('Relationship with Student', 18, lambda l: l.guardian_relationship),
-    ('Guardian Contact Number', 20, lambda l: l.guardian_phone),
-    ('Course Enrolling For', 30, lambda l: l.course_label()),
-    ('Service Applied On Website', 28, lambda l: l.service_needed.title if l.service_needed else ''),
-    ('Preferred Batch Timing', 15, lambda l: _choice(l, 'batch_timing')),
-    ('Mode of Class', 13, lambda l: _choice(l, 'class_mode')),
-    ('Message', 50, lambda l: l.message),
-    ('Status', 10, lambda l: 'Read' if l.is_read else 'New'),
+    ('LEAD', 'Lead ID', 9, lambda l: l.pk, 'text'),
+    ('LEAD', 'Submitted On', 19, lambda l: _naive(l.created_at), 'datetime'),
+    ('LEAD', 'Status', 10, lambda l: 'Read' if l.is_read else 'New', 'status'),
+    ('PERSONAL INFORMATION', 'Student Full Name', 24, lambda l: l.name, 'text'),
+    ('PERSONAL INFORMATION', "Father's Name", 24, lambda l: l.father_name, 'text'),
+    ('PERSONAL INFORMATION', 'CNIC / B-Form No.', 21, lambda l: l.cnic, 'text'),
+    ('PERSONAL INFORMATION', 'Date of Birth', 15, lambda l: l.date_of_birth, 'date'),
+    ('PERSONAL INFORMATION', 'Gender', 10, lambda l: _choice(l, 'gender'), 'text'),
+    ('PERSONAL INFORMATION', 'Contact Number', 17, lambda l: l.phone, 'text'),
+    ('PERSONAL INFORMATION', 'Email Address', 30, lambda l: l.email, 'text'),
+    ('PERSONAL INFORMATION', 'Home Address', 34, lambda l: l.home_address, 'wrap'),
+    ('PERSONAL INFORMATION', 'City', 15, lambda l: l.city, 'text'),
+    ('PERSONAL INFORMATION', 'Highest Qualification', 22, lambda l: l.highest_qualification, 'text'),
+    ('GUARDIAN / EMERGENCY CONTACT', 'Guardian Name', 22, lambda l: l.guardian_name, 'text'),
+    ('GUARDIAN / EMERGENCY CONTACT', 'Relationship', 15, lambda l: l.guardian_relationship, 'text'),
+    ('GUARDIAN / EMERGENCY CONTACT', 'Guardian Contact No.', 20, lambda l: l.guardian_phone, 'text'),
+    ('COURSE ENROLLMENT', 'Course Enrolling For', 30, lambda l: l.course_label(), 'text'),
+    ('COURSE ENROLLMENT', 'Service Applied (Website)', 28, lambda l: l.service_needed.title if l.service_needed else '', 'text'),
+    ('COURSE ENROLLMENT', 'Batch Timing', 14, lambda l: _choice(l, 'batch_timing'), 'text'),
+    ('COURSE ENROLLMENT', 'Mode of Class', 14, lambda l: _choice(l, 'class_mode'), 'text'),
+    ('MESSAGE', 'Message', 55, lambda l: l.message, 'wrap'),
 ]
+
+GROUP_COLORS = {                      # band colour above each block of columns
+    'LEAD': '7A1E2B', 'PERSONAL INFORMATION': '4A2F17',
+    'GUARDIAN / EMERGENCY CONTACT': '8A5A1F', 'COURSE ENROLLMENT': '2F5D50', 'MESSAGE': '5A4A6A',
+}
+FONT = 'Calibri'
+
+
+def _summary_sheet(wb, leads):
+    ws = wb.create_sheet('Summary')
+    ws.sheet_view.showGridLines = False
+    ws.column_dimensions['A'].width = 3
+    ws.column_dimensions['B'].width = 38
+    ws.column_dimensions['C'].width = 12
+    ws['B2'] = 'Leads Summary'
+    ws['B2'].font = Font(name=FONT, size=18, bold=True, color=BROWN.lstrip('#'))
+    ws['B3'] = f'Generated {timezone.localtime().strftime("%d %b %Y, %H:%M")}'
+    ws['B3'].font = Font(name=FONT, size=10, italic=True, color='7A6A4A')
+
+    thin = Side(style='thin', color='D9C9A8')
+    row = 5
+
+    def block(title, items):
+        nonlocal row
+        for col, text in ((2, title), (3, 'Leads')):
+            c = ws.cell(row=row, column=col, value=text)
+            c.font = Font(name=FONT, bold=True, color='FFFFFF')
+            c.fill = PatternFill('solid', start_color=BROWN.lstrip('#'))
+            c.alignment = Alignment(horizontal='left' if col == 2 else 'center')
+        row += 1
+        for label, count in items:
+            a = ws.cell(row=row, column=2, value=label or '(not given)')
+            b = ws.cell(row=row, column=3, value=count)
+            for c in (a, b):
+                c.font = Font(name=FONT, size=10)
+                c.border = Border(bottom=thin)
+            b.alignment = Alignment(horizontal='center')
+            row += 1
+        row += 1
+
+    block('Total', [('All leads in this file', len(leads))])
+    block('By Course', Counter(l.course_label() for l in leads).most_common())
+    block('By Batch Timing', Counter(_choice(l, 'batch_timing') for l in leads).most_common())
+    block('By Mode of Class', Counter(_choice(l, 'class_mode') for l in leads).most_common())
+    block('By City', Counter(l.city.strip().title() for l in leads).most_common(10))
+    block('By Status', Counter('Read' if l.is_read else 'New' for l in leads).most_common())
 
 
 def build_excel(leads):
+    leads = list(leads)
     wb = Workbook()
     ws = wb.active
     ws.title = 'Leads'
+    ws.sheet_view.showGridLines = False
 
-    head_fill = PatternFill('solid', start_color=BROWN.lstrip('#'))
-    head_font = Font(bold=True, color='FFFFFF', name='Calibri', size=11)
-    thin = Side(style='thin', color='D9C9A8')
+    ncols = len(EXCEL_COLUMNS)
+    last_col = get_column_letter(ncols)
+    thin = Side(style='thin', color='E3D5B8')
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
-    band = PatternFill('solid', start_color='FBF0DD')
+    band = PatternFill('solid', start_color='FBF4E6')
 
-    for col, (title, width, _) in enumerate(EXCEL_COLUMNS, start=1):
-        c = ws.cell(row=1, column=col, value=title)
-        c.fill, c.font, c.border = head_fill, head_font, border
+    # --- title block ---
+    ws.merge_cells(f'A1:{last_col}1')
+    ws['A1'] = 'TecNsol - Student Leads Report'
+    ws['A1'].font = Font(name=FONT, size=18, bold=True, color='FFFFFF')
+    ws['A1'].fill = PatternFill('solid', start_color=BROWN.lstrip('#'))
+    ws['A1'].alignment = Alignment(vertical='center', indent=1)
+    ws.row_dimensions[1].height = 34
+    ws.merge_cells(f'A2:{last_col}2')
+    ws['A2'] = (f'Total leads: {len(leads)}     |     '
+                f'Generated: {timezone.localtime().strftime("%d %b %Y, %H:%M")}')
+    ws['A2'].font = Font(name=FONT, size=10, italic=True, color='7A6A4A')
+    ws['A2'].alignment = Alignment(vertical='center', indent=1)
+    ws.row_dimensions[2].height = 20
+
+    # --- group band (row 4) + headers (row 5) ---
+    band_row, head_row, first_data = 4, 5, 6
+    start = 1
+    for i, (group, *_rest) in enumerate(EXCEL_COLUMNS, start=1):
+        is_last = i == ncols or EXCEL_COLUMNS[i][0] != group
+        if is_last:
+            if i > start:
+                ws.merge_cells(start_row=band_row, start_column=start, end_row=band_row, end_column=i)
+            c = ws.cell(row=band_row, column=start, value=group)
+            c.font = Font(name=FONT, size=9, bold=True, color='FFFFFF')
+            c.alignment = Alignment(horizontal='center', vertical='center')
+            for col in range(start, i + 1):
+                ws.cell(row=band_row, column=col).fill = PatternFill('solid', start_color=GROUP_COLORS[group])
+                ws.cell(row=band_row, column=col).border = Border(left=Side(style='thin', color='FFFFFF'))
+            start = i + 1
+    ws.row_dimensions[band_row].height = 18
+
+    for col, (group, title, width, _g, _k) in enumerate(EXCEL_COLUMNS, start=1):
+        c = ws.cell(row=head_row, column=col, value=title)
+        c.font = Font(name=FONT, size=10, bold=True, color=BROWN.lstrip('#'))
+        c.fill = PatternFill('solid', start_color='F3E2BF')
         c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        c.border = Border(left=thin, right=thin, top=thin, bottom=Side(style='medium', color=GOLD.lstrip('#')))
         ws.column_dimensions[get_column_letter(col)].width = width
-    ws.row_dimensions[1].height = 32
+    ws.row_dimensions[head_row].height = 30
 
-    for r, lead in enumerate(leads, start=2):
-        for col, (_, _, getter) in enumerate(EXCEL_COLUMNS, start=1):
-            value = getter(lead)
-            c = ws.cell(row=r, column=col, value=value if value is not None else '')
+    # --- data ---
+    for r, lead in enumerate(leads, start=first_data):
+        for col, (_group, _title, _w, getter, kind) in enumerate(EXCEL_COLUMNS, start=1):
+            value = _xl_text(getter(lead))
+            c = ws.cell(row=r, column=col, value=value if value not in (None, '') else None)
+            c.font = Font(name=FONT, size=10)
             c.border = border
-            c.alignment = Alignment(vertical='top', wrap_text=True)
-            if r % 2 == 1:
+            c.alignment = Alignment(vertical='top', wrap_text=(kind == 'wrap'),
+                                    horizontal='center' if kind in ('date', 'datetime', 'status') else 'left')
+            if (r - first_data) % 2 == 1:
                 c.fill = band
-            if isinstance(value, str) and value.isdigit():
-                c.number_format = '@'          # keep leading zeros (03xx..., CNIC)
-                c.value = str(value)
+            if kind == 'datetime':
+                c.number_format = 'dd-mmm-yyyy hh:mm'
+            elif kind == 'date':
+                c.number_format = 'dd-mmm-yyyy'
+            elif kind == 'status':
+                new = value == 'New'
+                c.font = Font(name=FONT, size=10, bold=True, color='9A5B00' if new else '2F6B3A')
+                c.fill = PatternFill('solid', start_color='FFE9B8' if new else 'DDF0DD')
+            elif isinstance(value, str):
+                c.number_format = '@'            # keep leading zeros in phones / CNIC
 
-    ws.freeze_panes = 'D2'
-    ws.auto_filter.ref = f'A1:{get_column_letter(len(EXCEL_COLUMNS))}{max(ws.max_row, 1)}'
+    last_row = max(first_data + len(leads) - 1, head_row)
+    ws.freeze_panes = ws.cell(row=first_data, column=4)          # header + first 3 columns stay visible
+    ws.auto_filter.ref = f'A{head_row}:{last_col}{last_row}'
+
+    # print setup
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = f'{band_row}:{head_row}'
+    ws.oddFooter.center.text = 'TecNsol | Technologies & Solutions  -  Page &P of &N'
+
+    _summary_sheet(wb, leads)
 
     buf = BytesIO()
     wb.save(buf)
@@ -265,7 +385,7 @@ def _summary_pdf(leads):
              ('#', 'Date', 'Student', 'Phone', 'Email', 'Course', 'Batch', 'Mode', 'City', 'Message')]]
     for i, l in enumerate(leads, start=1):
         msg = _clean(l.message)
-        rows.append([Paragraph(_clean(v), small) for v in (
+        rows.append([Paragraph(escape(_clean(v)), small) for v in (
             i, _fmt_dt(l.created_at), l.name, l.phone, l.email, l.course_label(),
             _choice(l, 'batch_timing'), _choice(l, 'class_mode'), l.city,
             msg[:160] + ('...' if len(msg) > 160 else ''))])
@@ -331,6 +451,18 @@ def _clean_lines(text):
     return [_clean(p) for p in str(text or '').replace('\r', '').split('\n')]
 
 
+def _error_page(lead):
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setFont('Helvetica-Bold', 12)
+    c.drawString(50, 780, f'Lead #{lead.pk} - {_clean(lead.name)}')
+    c.setFont('Helvetica', 10)
+    c.drawString(50, 760, 'This record could not be printed on the form. Please open it in the admin panel.')
+    c.save()
+    buf.seek(0)
+    return PdfReader(buf).pages[0]
+
+
 def build_pdf(leads, summary=True, message_pages=False):
     """
     leads: list/queryset of ContactMessage.
@@ -343,7 +475,11 @@ def build_pdf(leads, summary=True, message_pages=False):
         for page in _summary_pdf(leads).pages:
             writer.add_page(page)
     for lead in leads:
-        writer.add_page(_form_page(lead))
+        try:
+            writer.add_page(_form_page(lead))
+        except Exception:                      # one bad record must not kill the whole file
+            log.exception('Could not render admission form for lead %s', lead.pk)
+            writer.add_page(_error_page(lead))
         if message_pages and lead.message:
             for page in _message_page(lead).pages:
                 writer.add_page(page)

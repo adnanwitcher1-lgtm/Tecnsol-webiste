@@ -1,40 +1,25 @@
 {% extends "admin/change_list.html" %}
-{% block object-tools-items %}
-  <li>
-    <a href="{% url 'admin:core_contactmessage_export_excel' %}?{{ request.GET.urlencode }}" class="addlink" style="background:#1d6f42;">
-      &#11015; Download All Excel
-    </a>
-  </li>
-  <li>
-    <a href="{% url 'admin:core_contactmessage_export_pdf' %}?{{ request.GET.urlencode }}" class="addlink" style="background:#b3261e;">
-      &#11015; Download All PDF
-    </a>
-  </li>
-  {{ block.super }}
-{% endblock %}
+{% block object-tools %}
+{{ block.super }}
+{% url 'admin:core_contactmessage_export_excel' as xl %}
+{% url 'admin:core_contactmessage_export_pdf' as pd %}
+<div style="clear:both;margin:18px 0 18px;padding:16px 18px;border:1px solid var(--border-color,#ddd);border-radius:10px;background:var(--darkened-bg,#f8f8f8);">
+  <strong style="display:block;margin-bottom:12px;font-size:14px;">Download leads</strong>
 
-{% block content %}
-<div style="margin:0 0 16px;padding:14px 16px;border:1px solid var(--border-color,#ccc);border-radius:8px;background:var(--darkened-bg,#f8f8f8);">
-  <strong style="display:block;margin-bottom:10px;">Download leads by date</strong>
-  {% url 'admin:core_contactmessage_export_excel' as xl %}
-  {% url 'admin:core_contactmessage_export_pdf' as pd %}
-  <div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:12px;">
-    <span>Today:
-      <a href="{{ xl }}?range=today">Excel</a> &middot; <a href="{{ pd }}?range=today">PDF</a></span>
-    <span>Yesterday:
-      <a href="{{ xl }}?range=yesterday">Excel</a> &middot; <a href="{{ pd }}?range=yesterday">PDF</a></span>
-    <span>Last 7 days:
-      <a href="{{ xl }}?range=week">Excel</a> &middot; <a href="{{ pd }}?range=week">PDF</a></span>
-    <span>This month:
-      <a href="{{ xl }}?range=month">Excel</a> &middot; <a href="{{ pd }}?range=month">PDF</a></span>
+  <div style="display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:14px;">
+    <span>Today: <a href="{{ xl }}?range=today">Excel</a> &middot; <a href="{{ pd }}?range=today">PDF</a></span>
+    <span>Yesterday: <a href="{{ xl }}?range=yesterday">Excel</a> &middot; <a href="{{ pd }}?range=yesterday">PDF</a></span>
+    <span>Last 7 days: <a href="{{ xl }}?range=week">Excel</a> &middot; <a href="{{ pd }}?range=week">PDF</a></span>
+    <span>This month: <a href="{{ xl }}?range=month">Excel</a> &middot; <a href="{{ pd }}?range=month">PDF</a></span>
+    <span>All leads: <a href="{{ xl }}">Excel</a> &middot; <a href="{{ pd }}">PDF</a></span>
   </div>
-  <form method="get" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+
+  <form method="get" style="display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;">
     <label>From <input type="date" name="date_from"></label>
     <label>To <input type="date" name="date_to"></label>
-    <button type="submit" formaction="{{ xl }}" style="background:#1d6f42;color:#fff;border:0;padding:6px 14px;border-radius:4px;cursor:pointer;">Excel</button>
-    <button type="submit" formaction="{{ pd }}" style="background:#b3261e;color:#fff;border:0;padding:6px 14px;border-radius:4px;cursor:pointer;">PDF</button>
-    <span style="font-size:12px;opacity:.7;">Ek din ke liye From aur To mein same date choose karein.</span>
+    <button type="submit" formaction="{{ xl }}" style="background:#1d6f42;color:#fff;border:0;padding:8px 18px;border-radius:6px;cursor:pointer;">Download Excel</button>
+    <button type="submit" formaction="{{ pd }}" style="background:#b3261e;color:#fff;border:0;padding:8px 18px;border-radius:6px;cursor:pointer;">Download PDF</button>
   </form>
+  <p style="margin:10px 0 0;font-size:12px;opacity:.7;">Ek din ke liye From aur To mein same date chunein. Sirf From dein to us date se ab tak ki leads aayengi.</p>
 </div>
-{{ block.super }}
 {% endblock %}
